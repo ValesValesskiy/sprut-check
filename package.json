@@ -12,7 +12,6 @@
     "events",
     "timeline",
     "assertions",
-    "typescript",
     "html-report"
   ],
   "repository": {
