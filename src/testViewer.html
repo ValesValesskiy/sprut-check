@@ -1,0 +1,1149 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Sprut Testing — Хронология и Граф</title>
+    <style>
+      :root {
+        --bg: #181a20;
+        --panel: #21242d;
+        --panel-alt: #282c37;
+        --border: #343946;
+        --text: #e2e8f0;
+        --muted: #8b95a5;
+        --accent: #38bdf8;
+        --pass: #22c55e;
+        --fail: #f87171;
+        --warn: #fbbf24;
+        --purple: #c084fc;
+        --mono: Consolas, 'JetBrains Mono', monospace;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        user-select: none;
+      }
+
+      /* Верхняя панель сводки */
+      .topbar {
+        background: var(--panel);
+        border-bottom: 1px solid var(--border);
+        padding: 12px 20px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        flex-shrink: 0;
+      }
+      .status-title {
+        font-size: 16px;
+        font-weight: 700;
+        color: var(--accent);
+      }
+      .status-title.failed {
+        color: var(--fail);
+      }
+
+      .failed-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 6px;
+      }
+      .fail-pill {
+        background: rgba(248, 113, 113, 0.15);
+        color: var(--fail);
+        border: 1px solid rgba(248, 113, 113, 0.4);
+        border-radius: 4px;
+        padding: 2px 8px;
+        font-size: 11px;
+        cursor: pointer;
+      }
+
+      .search-box {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        color: var(--text);
+        padding: 6px 12px;
+        border-radius: 6px;
+        font-size: 13px;
+        width: 240px;
+      }
+
+      /* Двухпанельный центр */
+      .workspace {
+        display: flex;
+        flex: 1;
+        overflow: hidden;
+      }
+
+      .sidebar {
+        width: 330px;
+        border-right: 1px solid var(--border);
+        overflow-y: auto;
+        padding: 14px;
+        flex-shrink: 0;
+      }
+      .file-label {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--muted);
+        margin: 12px 0 6px;
+      }
+      .file-label:first-child {
+        margin-top: 0;
+      }
+
+      .test-card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-left: 4px solid var(--accent);
+        border-radius: 6px;
+        padding: 10px 12px;
+        margin-bottom: 8px;
+        cursor: pointer;
+        transition: 0.12s;
+      }
+      .test-card:hover {
+        background: var(--panel-alt);
+      }
+      .test-card.failed {
+        border-left-color: var(--fail);
+      }
+      .test-card.selected {
+        border-color: #fff;
+        background: var(--panel-alt);
+      }
+      .test-card.highlight {
+        box-shadow: 0 0 16px rgba(248, 113, 113, 0.65);
+      }
+
+      .card-title {
+        font-weight: 600;
+        font-size: 13px;
+        margin-bottom: 6px;
+      }
+      .card-meta {
+        display: flex;
+        justify-content: space-between;
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .card-meta .ok {
+        color: var(--pass);
+      }
+      .card-meta .bad {
+        color: var(--fail);
+      }
+
+      /* Правая часть: вкладки + полотно + нижний инспектор */
+      .main-pane {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+
+      .toolbar {
+        background: var(--panel);
+        border-bottom: 1px solid var(--border);
+        padding: 8px 16px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        flex-shrink: 0;
+      }
+      .btn-group {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+      .btn {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        color: var(--muted);
+        padding: 6px 12px;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 500;
+      }
+      .btn:hover {
+        color: var(--text);
+      }
+      .btn.selected {
+        color: #fff;
+        border-color: var(--accent);
+        background: var(--panel-alt);
+      }
+
+      /* Полотно графа с перетаскиванием */
+      .canvas-viewport {
+        flex: 1;
+        position: relative;
+        overflow: hidden;
+        cursor: grab;
+        background-color: var(--bg);
+        background-image:
+          linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+        background-size: 24px 24px;
+      }
+      .canvas-viewport.dragging {
+        cursor: grabbing;
+      }
+
+      .canvas-world {
+        position: absolute;
+        top: 0;
+        left: 0;
+        transform-origin: 0 0;
+      }
+
+      /* Ось времени X сверху */
+      .time-ruler {
+        height: 28px;
+        border-bottom: 1px solid var(--border);
+        background: rgba(33, 36, 45, 0.9);
+        position: relative;
+      }
+      .time-tick {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        border-left: 1px dashed rgba(255, 255, 255, 0.12);
+        font-family: var(--mono);
+        font-size: 10px;
+        color: var(--muted);
+        padding: 6px 0 0 4px;
+        pointer-events: none;
+      }
+
+      /* Дорожки процессов по Y */
+      .lane-row {
+        height: 52px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+        position: relative;
+        display: flex;
+        align-items: center;
+      }
+      .lane-label {
+        position: sticky;
+        left: 0;
+        z-index: 5;
+        background: rgba(24, 26, 32, 0.88);
+        border-right: 1px solid var(--border);
+        padding: 4px 10px;
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--muted);
+        width: 210px;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      /* Узлы (точки) на графе */
+      .graph-node {
+        position: absolute;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        transform: translate(-50%, -50%);
+        border: 2px solid var(--bg);
+        cursor: pointer;
+        z-index: 4;
+        transition: transform 0.1s;
+      }
+      .graph-node:hover,
+      .graph-node.active {
+        transform: translate(-50%, -50%) scale(1.45);
+        z-index: 6;
+        box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.25);
+      }
+      .node-tag {
+        position: absolute;
+        top: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+        font-family: var(--mono);
+        font-size: 10px;
+        color: var(--text);
+        background: rgba(33, 36, 45, 0.9);
+        padding: 1px 5px;
+        border-radius: 3px;
+        white-space: nowrap;
+        pointer-events: none;
+      }
+
+      /* Нижняя панель-инспектор (Drawer) */
+      .inspector {
+        height: 220px;
+        background: var(--panel);
+        border-top: 1px solid var(--border);
+        display: flex;
+        flex-direction: column;
+        flex-shrink: 0;
+        user-select: text;
+      }
+      .inspector.collapsed {
+        height: 34px;
+      }
+      .inspector-header {
+        height: 34px;
+        padding: 0 16px;
+        background: var(--panel-alt);
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .inspector-body {
+        flex: 1;
+        padding: 12px 16px;
+        overflow: auto;
+        font-size: 12px;
+        font-family: var(--mono);
+      }
+
+      /* Режим таблицы */
+      .table-stage {
+        flex: 1;
+        overflow: auto;
+        padding: 16px;
+        user-select: text;
+      }
+      .cards-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+        gap: 14px;
+      }
+      .val-card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 12px;
+      }
+      .val-card-title {
+        font-weight: 600;
+        font-size: 13px;
+        color: var(--accent);
+        margin-bottom: 8px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+      }
+      th {
+        text-align: left;
+        padding: 6px 8px;
+        background: var(--bg);
+        color: var(--muted);
+      }
+      td {
+        padding: 6px 8px;
+        border-top: 1px solid var(--border);
+      }
+      tr.ok td {
+        color: #86efac;
+      }
+      tr.failed td {
+        color: #fca5a5;
+        background: rgba(248, 113, 113, 0.08);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="topbar" id="topbar"></div>
+    <div class="workspace">
+      <div class="sidebar" id="sidebar"></div>
+      <div class="main-pane">
+        <div class="toolbar">
+          <div class="btn-group" id="modeGroup">
+            <button class="btn selected" data-mode="graph">
+              Хронология (Граф X=время)
+            </button>
+            <button class="btn" data-mode="values">Таблица значений</button>
+          </div>
+          <div class="btn-group" id="graphControls">
+            <button class="btn" id="scopeBtn">Показать: Текущий тест</button>
+            <button class="btn" id="zoomOut">−</button>
+            <span
+              id="zoomLabel"
+              style="
+                font-family: var(--mono);
+                font-size: 11px;
+                color: var(--muted);
+                min-width: 44px;
+                text-align: center;
+              "
+              >100%</span
+            >
+            <button class="btn" id="zoomIn">+</button>
+            <button class="btn" id="resetView">Сброс</button>
+          </div>
+        </div>
+
+        <div class="canvas-viewport" id="viewport">
+          <div class="canvas-world" id="world"></div>
+        </div>
+        <div class="table-stage" id="tableStage" style="display: none"></div>
+
+        <div class="inspector" id="inspector">
+          <div class="inspector-header" id="inspectorToggle">
+            <span id="inspectorTitle"
+              >Инспектор точки (кликните по любой точке на графике)</span
+            >
+            <span style="color: var(--muted); font-size: 11px"
+              >Свернуть / Развернуть</span
+            >
+          </div>
+          <div class="inspector-body" id="inspectorBody">
+            Выберите узел на временной шкале, чтобы увидеть входные данные,
+            результат проверки, длительность и ошибки.
+          </div>
+        </div>
+      </div>
+    </div>
+    <script>
+      const RAW_DATA = '@content';
+
+      function normalizeReports(raw) {
+        const list = Array.isArray(raw) ? raw : [];
+        return list
+          .map((item, idx) => ({
+            ...item,
+            testIndex:
+              typeof item.testIndex === 'number' ? item.testIndex : idx,
+            fileName: item.fileName || 'default',
+            duration: Math.max(
+              1,
+              (item.finishTime || item.startTime || 0) - (item.startTime || 0)
+            ),
+          }))
+          .sort((a, b) => a.testIndex - b.testIndex);
+      }
+
+      const reports = normalizeReports(RAW_DATA);
+      let currentTest = reports[0] || null;
+      let currentMode = 'graph';
+      let showAllTestsOnGraph = false;
+      let searchQuery = '';
+      let selectedNodeId = null;
+
+      // Состояние камеры полотна (Pan + Zoom)
+      let panX = 0;
+      let panY = 0;
+      let scale = 1;
+
+      function esc(val) {
+        return String(val ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      }
+
+      function safeJson(val) {
+        if (val === undefined) return 'undefined';
+        try {
+          return JSON.stringify(val, null, 2);
+        } catch {
+          return String(val);
+        }
+      }
+
+      /**
+       * Превращает выбранный тест (или все тесты) в структуру дорожек (lanes),
+       * точек (nodes) с координатой времени X и связей (edges) одного процесса.
+       */
+      function buildTimelineModel(targetTests) {
+        if (!targetTests.length) {
+          return {
+            baseTime: 0,
+            totalDuration: 10,
+            lanes: [],
+            nodes: [],
+            edges: [],
+          };
+        }
+
+        const baseTime = Math.min(...targetTests.map((t) => t.startTime || 0));
+        const maxTime = Math.max(
+          ...targetTests.map((t) => t.finishTime || t.startTime || baseTime)
+        );
+        const totalDuration = Math.max(1, maxTime - baseTime);
+
+        const lanes = [];
+        const nodes = [];
+        const edges = [];
+
+        const addLane = (label, group) => {
+          const idx = lanes.length;
+          lanes.push({ idx, label, group });
+          return idx;
+        };
+
+        const addNode = (node) => {
+          nodes.push(node);
+          return node;
+        };
+
+        const addEdge = (fromNode, toNode, color, dashed = false) => {
+          if (fromNode && toNode) {
+            edges.push({ from: fromNode, to: toNode, color, dashed });
+          }
+        };
+
+        for (const test of targetTests) {
+          const testLane = addLane(
+            `🧪 #${test.testIndex} ${test.testName}`,
+            'test'
+          );
+          const tStart = addNode({
+            id: `t_${test.testIndex}_start`,
+            laneIdx: testLane,
+            timeOffset: Math.max(0, (test.startTime || baseTime) - baseTime),
+            label: 'start',
+            color: test.result ? 'var(--accent)' : 'var(--fail)',
+            kind: 'Старт теста',
+            title: test.testName,
+            payload: { fileName: test.fileName, startTime: test.startTime },
+          });
+
+          // 1. Проверки value(...) на уровне теста
+          (test.testingValues || []).forEach((tv, vIdx) => {
+            const checks = (tv.results || []).filter(
+              (r) => r.operation !== 'execTestProcess'
+            );
+            const firstCheck = checks[0] || (tv.results || [])[0];
+            const lastCheck = checks[checks.length - 1] || firstCheck;
+            const ok = checks.every((c) => c.ignore || c.result);
+
+            const vNode = addNode({
+              id: `t_${test.testIndex}_val_${vIdx}`,
+              laneIdx: testLane,
+              timeOffset: Math.max(
+                0,
+                (lastCheck?.finishTime ||
+                  firstCheck?.startTime ||
+                  test.startTime) - baseTime
+              ),
+              label: `val:${tv.name}`,
+              color: ok ? 'var(--pass)' : 'var(--fail)',
+              kind: 'Проверка value()',
+              title: tv.name,
+              payload: tv,
+            });
+            addEdge(tStart, vNode, 'rgba(56, 189, 248, 0.35)', true);
+          });
+
+          // 2. Контрольные точки allEvents / firstEvent
+          (test.results || []).forEach((r, rIdx) => {
+            if (
+              r.operation === 'allEventsCheckpoint' ||
+              r.operation === 'firstEventCheckpoint'
+            ) {
+              const cpNode = addNode({
+                id: `t_${test.testIndex}_cp_${rIdx}`,
+                laneIdx: testLane,
+                timeOffset: Math.max(
+                  0,
+                  (r.finishTime || r.startTime || test.startTime) - baseTime
+                ),
+                label:
+                  r.operation === 'allEventsCheckpoint'
+                    ? 'allEvents'
+                    : 'firstEvent',
+                color: 'var(--warn)',
+                kind: 'Контрольная точка',
+                title: r.description || r.operation,
+                payload: r,
+              });
+              addEdge(tStart, cpNode, 'rgba(251, 191, 36, 0.4)', true);
+            }
+          });
+
+          // 3. События, обработчики when и цепочки .event().event()
+          const walkEvent = (ev, parentFinishNode, depth = 0) => {
+            const evLane = addLane(
+              `${'  '.repeat(depth)}⚡ ${ev.name}`,
+              'event'
+            );
+            const evOk =
+              !ev.error &&
+              !ev.isTimeout &&
+              (ev.results || []).every((r) => r.result !== false);
+            const evColor = evOk ? 'var(--accent)' : 'var(--fail)';
+
+            const evStartNode = addNode({
+              id: `ev_${test.testIndex}_${ev.name}_${nodes.length}_start`,
+              laneIdx: evLane,
+              timeOffset: Math.max(
+                0,
+                (ev.startTime || test.startTime) - baseTime
+              ),
+              label: `${ev.name}:start`,
+              color: evColor,
+              kind: 'Старт события',
+              title: `${ev.name} (${ev.description || ''})`,
+              payload: ev,
+            });
+
+            addEdge(
+              parentFinishNode || tStart,
+              evStartNode,
+              'rgba(192, 132, 252, 0.45)',
+              true
+            );
+
+            const finishRawTime =
+              ev.happendTime || ev.errorTime || ev.startTime || test.startTime;
+            const evEndNode = addNode({
+              id: `ev_${test.testIndex}_${ev.name}_${nodes.length}_end`,
+              laneIdx: evLane,
+              timeOffset: Math.max(0, finishRawTime - baseTime),
+              label: ev.isTimeout ? 'timeout' : `${ev.name}:happend`,
+              color: evOk ? 'var(--pass)' : 'var(--fail)',
+              kind: ev.isTimeout
+                ? 'Таймаут события'
+                : 'Событие произошло (happend)',
+              title: `${ev.name} (+${finishRawTime - (ev.startTime || finishRawTime)}ms)`,
+              payload: ev,
+            });
+
+            // Линия одного процесса от старта события к его завершению
+            addEdge(evStartNode, evEndNode, evColor, false);
+
+            // Проверки value внутри event
+            (ev.testingValues || []).forEach((tv, vIdx) => {
+              const last = (tv.results || [])[(tv.results || []).length - 1];
+              const ok = (tv.results || []).every((c) => c.ignore || c.result);
+              const vNode = addNode({
+                id: `ev_val_${nodes.length}_${vIdx}`,
+                laneIdx: evLane,
+                timeOffset: Math.max(
+                  0,
+                  (last?.finishTime || finishRawTime) - baseTime
+                ),
+                label: `val:${tv.name}`,
+                color: ok ? 'var(--pass)' : 'var(--fail)',
+                kind: 'Проверка внутри event',
+                title: tv.name,
+                payload: tv,
+              });
+              addEdge(evStartNode, vNode, 'rgba(34, 197, 94, 0.4)', true);
+            });
+
+            // Обработчики when(...)
+            (ev.handlers || []).forEach((h, hIdx) => {
+              const hLane = addLane(
+                `${'  '.repeat(depth + 1)}↳ when(${ev.name}) #${hIdx + 1}`,
+                'handler'
+              );
+              const hNode = addNode({
+                id: `wh_${nodes.length}_${hIdx}`,
+                laneIdx: hLane,
+                timeOffset: Math.max(
+                  0,
+                  (h.finishTime || h.startTime || finishRawTime) - baseTime
+                ),
+                label: `when #${hIdx + 1}`,
+                color: h.result ? 'var(--purple)' : 'var(--fail)',
+                kind: 'Обработчик when',
+                title: `when('${ev.name}') #${hIdx + 1}`,
+                payload: h,
+              });
+              addEdge(evEndNode, hNode, 'rgba(192, 132, 252, 0.6)', false);
+            });
+
+            // Рекурсивно строим следующие события в цепочке .event().event()
+            (ev.chainEvents || []).forEach((ce) =>
+              walkEvent(ce, evEndNode, depth + 1)
+            );
+          };
+
+          (test.events || []).forEach((ev) => walkEvent(ev, tStart, 0));
+
+          const tEnd = addNode({
+            id: `t_${test.testIndex}_end`,
+            laneIdx: testLane,
+            timeOffset: Math.max(
+              0,
+              (test.finishTime || test.startTime || baseTime) - baseTime
+            ),
+            label: test.result ? 'PASS' : 'FAIL',
+            color: test.result ? 'var(--pass)' : 'var(--fail)',
+            kind: 'Завершение теста',
+            title: `${test.testName} (${test.duration}ms)`,
+            payload: test,
+          });
+          addEdge(
+            tStart,
+            tEnd,
+            test.result
+              ? 'rgba(34, 197, 94, 0.35)'
+              : 'rgba(248, 113, 113, 0.5)',
+            false
+          );
+        }
+
+        return { baseTime, totalDuration, lanes, nodes, edges };
+      }
+      function renderGraph() {
+        const world = document.getElementById('world');
+        const targetTests = showAllTestsOnGraph
+          ? reports
+          : currentTest
+            ? [currentTest]
+            : [];
+        const model = buildTimelineModel(targetTests);
+
+        const LABEL_COL_W = 210;
+        const RIGHT_PAD = 80;
+        const RULER_H = 28;
+        const LANE_H = 52;
+
+        // Адаптивный масштаб по оси X: минимум 760px, но пропорционально длительности
+        const timelineWidth = Math.max(
+          760,
+          Math.min(2600, model.totalDuration * 8)
+        );
+        const worldWidth = LABEL_COL_W + timelineWidth + RIGHT_PAD;
+        const worldHeight = Math.max(
+          260,
+          RULER_H + model.lanes.length * LANE_H + 40
+        );
+
+        world.style.width = `${worldWidth}px`;
+        world.style.height = `${worldHeight}px`;
+
+        const timeToX = (offsetMs) => {
+          const ratio =
+            model.totalDuration > 0 ? offsetMs / model.totalDuration : 0;
+          return LABEL_COL_W + 24 + ratio * (timelineWidth - 48);
+        };
+
+        const laneToY = (laneIdx) => RULER_H + laneIdx * LANE_H + LANE_H / 2;
+
+        // 1. Временная линейка X сверху
+        const tickCount = 10;
+        let rulerHtml = '<div class="time-ruler">';
+        for (let i = 0; i <= tickCount; i++) {
+          const ms = Math.round((model.totalDuration / tickCount) * i);
+          const x = timeToX(ms);
+          rulerHtml += `<div class="time-tick" style="left:${x}px;height:${worldHeight}px;">${ms}ms</div>`;
+        }
+        rulerHtml += '</div>';
+
+        // 2. Дорожки процессов по Y
+        let lanesHtml = '';
+        for (const lane of model.lanes) {
+          lanesHtml += `
+          <div class="lane-row">
+            <div class="lane-label" title="${esc(lane.label)}">${esc(lane.label)}</div>
+          </div>
+        `;
+        }
+
+        // 3. SVG-линии связей между точками одного процесса и цепочек
+        let svgHtml = `<svg width="${worldWidth}" height="${worldHeight}" style="position:absolute;top:0;left:0;pointer-events:none;z-index:2;">`;
+        for (const edge of model.edges) {
+          const x1 = timeToX(edge.from.timeOffset);
+          const y1 = laneToY(edge.from.laneIdx);
+          const x2 = timeToX(edge.to.timeOffset);
+          const y2 = laneToY(edge.to.laneIdx);
+
+          if (y1 === y2) {
+            svgHtml += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${edge.color}" stroke-width="2.5" ${edge.dashed ? 'stroke-dasharray="4 4"' : ''} />`;
+          } else {
+            const midX = (x1 + x2) / 2;
+            const d = `M ${x1} ${y1} C ${midX} ${y1}, ${midX} ${y2}, ${x2} ${y2}`;
+            svgHtml += `<path d="${d}" fill="none" stroke="${edge.color}" stroke-width="1.8" ${edge.dashed ? 'stroke-dasharray="4 4"' : ''} />`;
+          }
+        }
+        svgHtml += '</svg>';
+
+        // 4. Интерактивные точки хронологии
+        let nodesHtml = '';
+        for (const node of model.nodes) {
+          const x = timeToX(node.timeOffset);
+          const y = laneToY(node.laneIdx);
+          const isActive = node.id === selectedNodeId;
+
+          nodesHtml += `
+          <div
+            class="graph-node ${isActive ? 'active' : ''}"
+            data-node-id="${esc(node.id)}"
+            title="${esc(node.kind)}: ${esc(node.title)} (+${node.timeOffset}ms)"
+            style="left:${x}px;top:${y}px;background:${node.color};"
+          >
+            <span class="node-tag">${esc(node.label)}</span>
+          </div>
+        `;
+        }
+
+        world.innerHTML = rulerHtml + lanesHtml + svgHtml + nodesHtml;
+        applyWorldTransform();
+
+        // Клик по точке открывает её детали в нижнем инспекторе
+        world.querySelectorAll('.graph-node').forEach((el) => {
+          el.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const id = el.dataset.nodeId;
+            selectedNodeId = id;
+            const nodeObj = model.nodes.find((n) => n.id === id);
+            if (nodeObj) {
+              openInspector(nodeObj);
+              renderGraph();
+            }
+          });
+        });
+      }
+
+      function openInspector(node) {
+        const inspector = document.getElementById('inspector');
+        inspector.classList.remove('collapsed');
+
+        document.getElementById('inspectorTitle').textContent =
+          `${node.kind} — ${node.title} (время от старта: +${node.timeOffset}ms)`;
+
+        const body = document.getElementById('inspectorBody');
+        body.innerHTML = `
+        <pre style="white-space:pre-wrap;color:var(--text);">${esc(safeJson(node.payload))}</pre>
+      `;
+      }
+
+      function applyWorldTransform() {
+        const world = document.getElementById('world');
+        world.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+        document.getElementById('zoomLabel').textContent =
+          `${Math.round(scale * 100)}%`;
+      }
+      // --- Перетаскивание полотна (Pan) и масштабирование колесиком (Zoom) ---
+      const viewport = document.getElementById('viewport');
+      let isDragging = false;
+      let dragStartX = 0;
+      let dragStartY = 0;
+
+      viewport.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.graph-node')) return;
+        isDragging = true;
+        dragStartX = e.clientX - panX;
+        dragStartY = e.clientY - panY;
+        viewport.classList.add('dragging');
+        viewport.setPointerCapture(e.pointerId);
+      });
+
+      viewport.addEventListener('pointermove', (e) => {
+        if (!isDragging) return;
+        panX = e.clientX - dragStartX;
+        panY = e.clientY - dragStartY;
+        applyWorldTransform();
+      });
+
+      viewport.addEventListener('pointerup', (e) => {
+        if (!isDragging) return;
+        isDragging = false;
+        viewport.classList.remove('dragging');
+        viewport.releasePointerCapture(e.pointerId);
+      });
+
+      viewport.addEventListener(
+        'wheel',
+        (e) => {
+          e.preventDefault();
+          if (e.ctrlKey || e.metaKey) {
+            const zoomFactor = e.deltaY < 0 ? 1.15 : 0.87;
+            const nextScale = Math.min(3, Math.max(0.35, scale * zoomFactor));
+            scale = nextScale;
+          } else {
+            panX -= e.deltaX || e.deltaY;
+            panY -= e.ctrlKey ? 0 : e.shiftKey ? e.deltaY : 0;
+          }
+          applyWorldTransform();
+        },
+        { passive: false }
+      );
+
+      document.getElementById('zoomIn').addEventListener('click', () => {
+        scale = Math.min(3, scale * 1.2);
+        applyWorldTransform();
+      });
+      document.getElementById('zoomOut').addEventListener('click', () => {
+        scale = Math.max(0.35, scale * 0.85);
+        applyWorldTransform();
+      });
+      document.getElementById('resetView').addEventListener('click', () => {
+        panX = 0;
+        panY = 0;
+        scale = 1;
+        applyWorldTransform();
+      });
+
+      document.getElementById('scopeBtn').addEventListener('click', (e) => {
+        showAllTestsOnGraph = !showAllTestsOnGraph;
+        e.target.textContent = showAllTestsOnGraph
+          ? 'Показать: Все тесты сразу'
+          : 'Показать: Текущий тест';
+        e.target.classList.toggle('selected', showAllTestsOnGraph);
+        panX = 0;
+        panY = 0;
+        renderGraph();
+      });
+
+      document
+        .getElementById('inspectorToggle')
+        .addEventListener('click', () => {
+          document.getElementById('inspector').classList.toggle('collapsed');
+        });
+
+      // --- Верхняя панель и левый сайдбар ---
+      function renderTopbar() {
+        const allPassed = reports.every((t) => t.result);
+        const failedTests = reports.filter((t) => !t.result);
+        const totalTime = reports.reduce((sum, t) => sum + t.duration, 0);
+
+        document.getElementById('topbar').innerHTML = `
+        <div>
+          <div class="status-title ${allPassed ? '' : 'failed'}">
+            ${allPassed ? 'Все тесты завершены успешно' : 'Есть проваленные тесты'} (${reports.length} шт. / ${totalTime}ms)
+          </div>
+          ${
+            failedTests.length
+              ? `
+            <div class="failed-pills">
+              ${failedTests
+                .map(
+                  (t) => `
+                <span class="fail-pill" data-jump="${t.testIndex}">${esc(t.testName)}</span>
+              `
+                )
+                .join('')}
+            </div>
+          `
+              : ''
+          }
+        </div>
+        <input type="text" class="search-box" id="searchInput" placeholder="Поиск по тесту или файлу..." value="${esc(searchQuery)}" />
+      `;
+
+        document
+          .getElementById('searchInput')
+          .addEventListener('input', (e) => {
+            searchQuery = e.target.value;
+            renderSidebar();
+          });
+
+        document.querySelectorAll('.fail-pill').forEach((pill) => {
+          pill.addEventListener('mouseenter', () => {
+            const card = document.querySelector(
+              `.test-card[data-idx="${pill.dataset.jump}"]`
+            );
+            card?.classList.add('highlight');
+            card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          });
+          pill.addEventListener('mouseleave', () => {
+            document
+              .querySelectorAll('.test-card.highlight')
+              .forEach((el) => el.classList.remove('highlight'));
+          });
+          pill.addEventListener('click', () => {
+            const found = reports.find(
+              (r) => String(r.testIndex) === pill.dataset.jump
+            );
+            if (found) {
+              currentTest = found;
+              renderSidebar();
+              renderActiveView();
+            }
+          });
+        });
+      }
+
+      function renderSidebar() {
+        const q = searchQuery.trim().toLowerCase();
+        const filtered = reports.filter((t) => {
+          if (!q) return true;
+          return (
+            (t.testName || '').toLowerCase().includes(q) ||
+            (t.fileName || '').toLowerCase().includes(q)
+          );
+        });
+
+        const groups = new Map();
+        for (const item of filtered) {
+          if (!groups.has(item.fileName)) groups.set(item.fileName, []);
+          groups.get(item.fileName).push(item);
+        }
+
+        const sidebar = document.getElementById('sidebar');
+        if (groups.size === 0) {
+          sidebar.innerHTML = `<div style="color:var(--muted);font-size:12px;">Ничего не найдено</div>`;
+          return;
+        }
+
+        let html = '';
+        for (const [fileName, items] of groups) {
+          html += `<div class="file-label">📄 ${esc(fileName)}</div>`;
+          html += items
+            .map((t) => {
+              const isSelected =
+                currentTest && currentTest.testIndex === t.testIndex;
+              return `
+            <div class="test-card ${t.result ? '' : 'failed'} ${isSelected ? 'selected' : ''}" data-idx="${t.testIndex}">
+              <div class="card-title">#${t.testIndex} ${esc(t.testName)}</div>
+              <div class="card-meta">
+                <span class="${t.result ? 'ok' : 'bad'}">${t.result ? 'Успешно' : 'Провалено'}</span>
+                <span>${t.duration}ms</span>
+              </div>
+            </div>
+          `;
+            })
+            .join('');
+        }
+
+        sidebar.innerHTML = html;
+
+        sidebar.querySelectorAll('.test-card').forEach((card) => {
+          card.addEventListener('click', () => {
+            const found = reports.find(
+              (r) => String(r.testIndex) === card.dataset.idx
+            );
+            if (found) {
+              currentTest = found;
+              renderSidebar();
+              renderActiveView();
+            }
+          });
+        });
+      }
+
+      // --- Режим таблицы значений ---
+      function renderValuesTable() {
+        const stage = document.getElementById('tableStage');
+        if (!currentTest) {
+          stage.innerHTML = `<div style="color:var(--muted);">Выберите тест слева</div>`;
+          return;
+        }
+
+        const values = [];
+        (currentTest.testingValues || []).forEach((v) =>
+          values.push({ source: 'test', item: v })
+        );
+        const walkEvent = (ev) => {
+          (ev.testingValues || []).forEach((v) =>
+            values.push({ source: `event:${ev.name}`, item: v })
+          );
+          (ev.handlers || []).forEach((h, i) => {
+            (h.testingValues || []).forEach((v) =>
+              values.push({ source: `when:${ev.name}#${i + 1}`, item: v })
+            );
+          });
+          (ev.chainEvents || []).forEach(walkEvent);
+        };
+        (currentTest.events || []).forEach(walkEvent);
+
+        if (!values.length) {
+          stage.innerHTML = `<div style="color:var(--muted);">В этом тесте нет проверок value(...)</div>`;
+          return;
+        }
+
+        stage.innerHTML = `
+        <div class="cards-grid">
+          ${values
+            .map(({ source, item }) => {
+              const checks = (item.results || []).filter(
+                (r) => r.operation === 'execValueTest'
+              );
+              if (!checks.length) return '';
+              return `
+              <div class="val-card">
+                <div class="val-card-title">${esc(item.name)} <span style="font-size:11px;color:var(--muted);">(${esc(source)})</span></div>
+                <table>
+                  <thead><tr><th>Проверка</th><th>Время</th><th>Статус</th></tr></thead>
+                  <tbody>
+                    ${checks
+                      .map((c) => {
+                        const ms = Math.max(
+                          0,
+                          (c.finishTime || c.startTime || 0) -
+                            (c.startTime || 0)
+                        );
+                        return `
+                        <tr class="${c.ignore ? '' : c.result ? 'ok' : 'failed'}">
+                          <td>
+                            <div><b>${esc(c.description || c.toolName)}</b></div>
+                            ${c.fullDescription ? `<div style="font-family:var(--mono);font-size:11px;opacity:0.85;margin-top:2px;">${esc(c.fullDescription)}</div>` : ''}
+                          </td>
+                          <td style="font-family:var(--mono);">${ms}ms</td>
+                          <td style="font-family:var(--mono);">${c.ignore ? 'ignored' : c.result ? 'ok' : 'failed'}</td>
+                        </tr>
+                      `;
+                      })
+                      .join('')}
+                  </tbody>
+                </table>
+              </div>
+            `;
+            })
+            .join('')}
+        </div>
+      `;
+      }
+
+      function renderActiveView() {
+        const vp = document.getElementById('viewport');
+        const ts = document.getElementById('tableStage');
+        const gc = document.getElementById('graphControls');
+
+        if (currentMode === 'graph') {
+          vp.style.display = 'block';
+          gc.style.display = 'flex';
+          ts.style.display = 'none';
+          renderGraph();
+        } else {
+          vp.style.display = 'none';
+          gc.style.display = 'none';
+          ts.style.display = 'block';
+          renderValuesTable();
+        }
+      }
+
+      document.getElementById('modeGroup').addEventListener('click', (e) => {
+        const btn = e.target.closest('.btn[data-mode]');
+        if (!btn) return;
+        document
+          .querySelectorAll('#modeGroup .btn')
+          .forEach((b) => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        currentMode = btn.dataset.mode;
+        renderActiveView();
+      });
+
+      renderTopbar();
+      renderSidebar();
+      renderActiveView();
+    </script>
+  </body>
+</html>

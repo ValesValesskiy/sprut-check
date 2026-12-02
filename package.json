@@ -1,0 +1,54 @@
+{
+  "name": "sprut-check",
+  "version": "0.1.0-beta.1",
+  "description": "Лёгкий тест-раннер и визуальный профайлер для асинхронных цепочек событий, замеров времени и бенчмарков с интерактивным графом хронологии. Lightweight test runner and visual profiler for async event chains, timing constraints, and benchmarks with interactive timeline viewer.",
+  "keywords": [
+    "testing",
+    "test-runner",
+    "benchmark",
+    "performance",
+    "profiler",
+    "async",
+    "events",
+    "timeline",
+    "assertions",
+    "typescript",
+    "html-report"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ValesValesskiy/sprut-check"
+  },
+  "author": "ValesValesskiy",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node ./scripts/build.js",
+    "dev": "node ./scripts/build.js --dev",
+    "dev-watch": "node ./scripts/build.js --watch",
+    "prod": "node ./scripts/build.js --prod"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/node.esm.js",
+      "require": "./dist/node.cjs"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "main": "./dist/node.cjs",
+  "files": [
+    "dist",
+    "readme.md"
+  ],
+  "devDependencies": {
+    "@trivago/prettier-plugin-sort-imports": "^6.0.2",
+    "@types/node": "^26.6.11",
+    "esbuild": "^0.28.0",
+    "prettier": "^3.8.2",
+    "typescript": "^6.0.2"
+  },
+  "dependencies": {
+    "sprut-circular-json": "^1.2.0"
+  }
+}

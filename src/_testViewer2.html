@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Sprut Testing — Отчёт</title>
+    <style>
+      :root {
+        --bg: #1e2028;
+        --panel: #272a34;
+        --panel-hover: #303442;
+        --border: #383d4d;
+        --text: #e2e8f0;
+        --muted: #94a3b8;
+        --ok: #38bdf8;
+        --pass: #22c55e;
+        --fail: #f87171;
+        --mono: Consolas, 'JetBrains Mono', monospace;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+
+      /* Верхняя сводка */
+      .topbar {
+        background: var(--panel);
+        border-bottom: 1px solid var(--border);
+        padding: 14px 24px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        flex-shrink: 0;
+      }
+      .status-title {
+        font-size: 18px;
+        font-weight: 700;
+        color: var(--ok);
+      }
+      .status-title.failed {
+        color: var(--fail);
+      }
+
+      .failed-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 6px;
+      }
+      .fail-pill {
+        background: rgba(248, 113, 113, 0.15);
+        color: var(--fail);
+        border: 1px solid rgba(248, 113, 113, 0.4);
+        border-radius: 4px;
+        padding: 2px 8px;
+        font-size: 12px;
+        cursor: pointer;
+      }
+
+      .toolbar-controls {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      .search-box {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        color: var(--text);
+        padding: 6px 12px;
+        border-radius: 6px;
+        font-size: 13px;
+        width: 240px;
+      }
+
+      /* Основная двухпанельная область */
+      .workspace {
+        display: flex;
+        flex: 1;
+        overflow: hidden;
+      }
+
+      /* Левая колонка со списком тестов по файлам */
+      .sidebar {
+        width: 360px;
+        border-right: 1px solid var(--border);
+        overflow-y: auto;
+        padding: 16px;
+        flex-shrink: 0;
+      }
+      .file-label {
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--muted);
+        margin: 12px 0 8px;
+      }
+      .file-label:first-child {
+        margin-top: 0;
+      }
+
+      .test-card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-left: 4px solid var(--ok);
+        border-radius: 8px;
+        padding: 12px;
+        margin-bottom: 10px;
+        cursor: pointer;
+        transition: 0.15s;
+      }
+      .test-card:hover {
+        background: var(--panel-hover);
+      }
+      .test-card.failed {
+        border-left-color: var(--fail);
+      }
+      .test-card.selected {
+        border-color: #fff;
+        background: var(--panel-hover);
+      }
+      .test-card.highlight {
+        box-shadow: 0 0 16px rgba(248, 113, 113, 0.6);
+      }
+
+      .card-title {
+        font-weight: 600;
+        font-size: 14px;
+        margin-bottom: 8px;
+      }
+      .card-meta {
+        display: flex;
+        justify-content: space-between;
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .card-meta .ok {
+        color: var(--pass);
+      }
+      .card-meta .bad {
+        color: var(--fail);
+      }
+
+      /* Правая рабочая область */
+      .content-area {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        padding: 16px 24px;
+      }
+      .mode-bar {
+        display: flex;
+        gap: 10px;
+        margin-bottom: 16px;
+        flex-shrink: 0;
+      }
+      .mode-btn {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        color: var(--muted);
+        padding: 8px 16px;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 500;
+      }
+      .mode-btn.selected {
+        color: #fff;
+        border-color: var(--ok);
+        background: var(--panel-hover);
+      }
+
+      .stage {
+        flex: 1;
+        overflow: auto;
+        position: relative;
+      }
+
+      /* Адаптивная сетка карточек (замена ручного itemGrid) */
+      .cards-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+        gap: 16px;
+        align-items: start;
+      }
+      .val-card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 14px;
+      }
+      .val-card-title {
+        font-weight: 600;
+        font-size: 14px;
+        color: var(--ok);
+        margin-bottom: 10px;
+        padding-bottom: 6px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+      }
+      th {
+        text-align: left;
+        padding: 8px;
+        background: var(--bg);
+        color: var(--muted);
+        font-weight: 600;
+      }
+      td {
+        padding: 8px;
+        border-top: 1px solid var(--border);
+        vertical-align: top;
+      }
+      tr.ok td {
+        color: #86efac;
+      }
+      tr.failed td {
+        color: #fca5a5;
+        background: rgba(248, 113, 113, 0.08);
+      }
+      tr.ignored td {
+        color: var(--muted);
+        font-style: italic;
+      }
+
+      /* Режим Хронологии (Timeline Grid) */
+      .timeline-box {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 20px;
+        min-height: 100%;
+        background-image:
+          linear-gradient(var(--border) 1px, transparent 1px),
+          linear-gradient(90deg, var(--border) 1px, transparent 1px);
+        background-size: 24px 24px;
+      }
+      .tl-row {
+        margin-bottom: 14px;
+        background: rgba(30, 32, 40, 0.92);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 10px 14px;
+      }
+      .tl-bar-track {
+        height: 8px;
+        background: var(--bg);
+        border-radius: 4px;
+        margin-top: 8px;
+        position: relative;
+        overflow: hidden;
+      }
+      .tl-bar-fill {
+        position: absolute;
+        top: 0;
+        height: 100%;
+        background: var(--ok);
+        border-radius: 4px;
+      }
+      .tl-bar-fill.failed {
+        background: var(--fail);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="topbar" id="topbar"></div>
+    <div class="workspace">
+      <div class="sidebar" id="sidebar"></div>
+      <div class="content-area">
+        <div class="mode-bar" id="modeBar">
+          <button class="mode-btn selected" data-mode="values">
+            Таблица значений и проверок
+          </button>
+          <button class="mode-btn" data-mode="timeline">
+            Хронология и события
+          </button>
+          <button class="mode-btn" data-mode="raw">Сырой JSON</button>
+        </div>
+        <div class="stage" id="stage"></div>
+      </div>
+    </div>
+    <script>
+      const RAW_DATA = '@content';
+
+      /**
+       * Слой нормализации данных:
+       * Единая точка подготовки данных. Сюда в будущем добавится
+       * поддержка истории нескольких запусков, тегов и графиков.
+       */
+      function normalizeReports(raw) {
+        const list = Array.isArray(raw) ? raw : [];
+        return list
+          .map((item, idx) => ({
+            ...item,
+            testIndex:
+              typeof item.testIndex === 'number' ? item.testIndex : idx,
+            fileName: item.fileName || 'default',
+            duration: Math.max(
+              0,
+              (item.finishTime || item.startTime || 0) - (item.startTime || 0)
+            ),
+          }))
+          .sort((a, b) => a.testIndex - b.testIndex);
+      }
+
+      const reports = normalizeReports(RAW_DATA);
+      let currentTest = reports[0] || null;
+      let currentMode = 'values';
+      let searchQuery = '';
+
+      function esc(val) {
+        return String(val ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      }
+
+      function safeJson(val) {
+        if (val === undefined) return 'undefined';
+        try {
+          return JSON.stringify(val);
+        } catch {
+          return String(val);
+        }
+      }
+
+      function renderTopbar() {
+        const allPassed = reports.every((t) => t.result);
+        const failedTests = reports.filter((t) => !t.result);
+        const totalTime = reports.reduce((sum, t) => sum + t.duration, 0);
+
+        document.getElementById('topbar').innerHTML = `
+        <div>
+          <div class="status-title ${allPassed ? '' : 'failed'}">
+            ${allPassed ? 'Все тесты завершены успешно' : 'Есть проваленные тесты'} (${reports.length} шт. / ${totalTime}ms)
+          </div>
+          ${
+            failedTests.length
+              ? `
+            <div class="failed-pills">
+              ${failedTests
+                .map(
+                  (t) => `
+                <span class="fail-pill" data-jump="${t.testIndex}">${esc(t.testName)}</span>
+              `
+                )
+                .join('')}
+            </div>
+          `
+              : ''
+          }
+        </div>
+        <div class="toolbar-controls">
+          <input type="text" class="search-box" id="searchInput" placeholder="Поиск по тесту или файлу..." value="${esc(searchQuery)}" />
+        </div>
+      `;
+
+        document
+          .getElementById('searchInput')
+          .addEventListener('input', (e) => {
+            searchQuery = e.target.value;
+            renderSidebar();
+          });
+
+        document.querySelectorAll('.fail-pill').forEach((pill) => {
+          pill.addEventListener('mouseenter', () => {
+            const card = document.querySelector(
+              `.test-card[data-idx="${pill.dataset.jump}"]`
+            );
+            card?.classList.add('highlight');
+            card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          });
+          pill.addEventListener('mouseleave', () => {
+            document
+              .querySelectorAll('.test-card.highlight')
+              .forEach((el) => el.classList.remove('highlight'));
+          });
+          pill.addEventListener('click', () => {
+            const found = reports.find(
+              (r) => String(r.testIndex) === pill.dataset.jump
+            );
+            if (found) {
+              currentTest = found;
+              renderSidebar();
+              renderStage();
+            }
+          });
+        });
+      }
+
+      function renderSidebar() {
+        const q = searchQuery.trim().toLowerCase();
+        const filtered = reports.filter((t) => {
+          if (!q) return true;
+          return (
+            (t.testName || '').toLowerCase().includes(q) ||
+            (t.fileName || '').toLowerCase().includes(q)
+          );
+        });
+
+        const groups = new Map();
+        for (const item of filtered) {
+          if (!groups.has(item.fileName)) groups.set(item.fileName, []);
+          groups.get(item.fileName).push(item);
+        }
+
+        const sidebar = document.getElementById('sidebar');
+        if (groups.size === 0) {
+          sidebar.innerHTML = `<div style="color:var(--muted);font-size:13px;">Ничего не найдено</div>`;
+          return;
+        }
+
+        let html = '';
+        for (const [fileName, items] of groups) {
+          html += `<div class="file-label">📄 ${esc(fileName)}</div>`;
+          html += items
+            .map((t) => {
+              const isSelected =
+                currentTest && currentTest.testIndex === t.testIndex;
+              return `
+            <div class="test-card ${t.result ? '' : 'failed'} ${isSelected ? 'selected' : ''}" data-idx="${t.testIndex}">
+              <div class="card-title">#${t.testIndex} ${esc(t.testName)}</div>
+              <div class="card-meta">
+                <span class="${t.result ? 'ok' : 'bad'}">${t.result ? 'Успешно' : 'Провалено'}</span>
+                <span>${(t.duration / 1000).toFixed(3)}s (${t.duration}ms)</span>
+              </div>
+            </div>
+          `;
+            })
+            .join('');
+        }
+
+        sidebar.innerHTML = html;
+
+        sidebar.querySelectorAll('.test-card').forEach((card) => {
+          card.addEventListener('click', () => {
+            const found = reports.find(
+              (r) => String(r.testIndex) === card.dataset.idx
+            );
+            if (found) {
+              currentTest = found;
+              renderSidebar();
+              renderStage();
+            }
+          });
+        });
+      }
+      function collectAllValues(test) {
+        const list = [];
+        (test.testingValues || []).forEach((v) =>
+          list.push({ source: 'test', item: v })
+        );
+
+        const walkEvent = (ev) => {
+          (ev.testingValues || []).forEach((v) =>
+            list.push({ source: `event:${ev.name}`, item: v })
+          );
+          (ev.handlers || []).forEach((h, i) => {
+            (h.testingValues || []).forEach((v) =>
+              list.push({ source: `when:${ev.name}#${i + 1}`, item: v })
+            );
+          });
+          (ev.chainEvents || []).forEach(walkEvent);
+        };
+
+        (test.events || []).forEach(walkEvent);
+        return list;
+      }
+
+      function renderValuesMode(test) {
+        const values = collectAllValues(test);
+        if (values.length === 0 && !test.error) {
+          return `<div style="color:var(--muted);">В этом тесте нет проверок value(...)</div>`;
+        }
+
+        let html = '';
+        if (test.error) {
+          html += `
+          <div class="val-card" style="border-color:var(--fail);margin-bottom:16px;">
+            <div class="val-card-title" style="color:var(--fail);">Ошибка инициализации теста</div>
+            <pre style="font-family:var(--mono);font-size:12px;color:#fca5a5;white-space:pre-wrap;">${esc(test.error.stack || test.error.message || safeJson(test.error))}</pre>
+          </div>
+        `;
+        }
+
+        html += '<div class="cards-grid">';
+        for (const { source, item } of values) {
+          const checks = (item.results || []).filter(
+            (r) => r.operation === 'execValueTest'
+          );
+          if (checks.length === 0) continue;
+
+          html += `
+          <div class="val-card">
+            <div class="val-card-title">${esc(item.name)} <span style="font-size:11px;color:var(--muted);font-weight:400;">(${esc(source)})</span></div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Проверка / Детали</th>
+                  <th>Время</th>
+                  <th>Статус</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${checks
+                  .map((c) => {
+                    const ms = Math.max(
+                      0,
+                      (c.finishTime || c.startTime || 0) - (c.startTime || 0)
+                    );
+                    const rowCls = c.ignore
+                      ? 'ignored'
+                      : c.result
+                        ? 'ok'
+                        : 'failed';
+                    const title = c.description || c.toolName;
+                    const sub = c.fullDescription || c.shortDescription || '';
+                    return `
+                    <tr class="${rowCls}">
+                      <td>
+                        <div><b>${esc(title)}</b> <span style="opacity:0.7;">[${esc(c.toolName)}]</span></div>
+                        ${sub ? `<div style="font-family:var(--mono);font-size:11px;margin-top:4px;opacity:0.9;">${esc(sub)}</div>` : ''}
+                      </td>
+                      <td style="font-family:var(--mono);white-space:nowrap;">${ms}ms</td>
+                      <td style="font-family:var(--mono);white-space:nowrap;">${c.ignore ? 'ignored' : c.result ? 'ok' : 'failed'}</td>
+                    </tr>
+                  `;
+                  })
+                  .join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+        }
+        html += '</div>';
+        return html;
+      }
+
+      function renderTimelineMode(test) {
+        const totalDur = Math.max(1, test.duration);
+        const rows = [];
+
+        // 1. Контрольные точки (allEvents / firstEvent)
+        (test.results || []).forEach((r) => {
+          if (
+            r.operation === 'allEventsCheckpoint' ||
+            r.operation === 'firstEventCheckpoint'
+          ) {
+            rows.push({
+              label: `🚩 ${r.description || r.operation}`,
+              start: Math.max(
+                0,
+                (r.startTime || test.startTime) - test.startTime
+              ),
+              dur: Math.max(
+                0,
+                (r.finishTime || r.startTime || 0) - (r.startTime || 0)
+              ),
+              ok: Boolean(r.result),
+              details: '',
+            });
+          }
+        });
+
+        // 2. События и цепочки
+        const walkEvent = (ev, depth = 0) => {
+          const startOffset = Math.max(
+            0,
+            (ev.startTime || test.startTime) - test.startTime
+          );
+          const dur =
+            ev.happendTime && ev.startTime
+              ? Math.max(0, ev.happendTime - ev.startTime)
+              : 0;
+          const ok =
+            !ev.error &&
+            !ev.isTimeout &&
+            (ev.results || []).every((r) => r.result !== false);
+
+          const timeChecks = (ev.results || [])
+            .map(
+              (r) =>
+                `${r.toolName}: ${r.progressTime ?? '?'}ms / ${r.recommendedTime}ms (${r.result ? 'ok' : 'fail'})`
+            )
+            .join(' | ');
+
+          rows.push({
+            label: `${'↳ '.repeat(depth)}⚡ ${ev.name}${ev.description ? ` — ${ev.description}` : ''}`,
+            start: startOffset,
+            dur,
+            ok,
+            details: ev.isTimeout ? 'TIMEOUT' : timeChecks,
+          });
+
+          (ev.chainEvents || []).forEach((ce) => walkEvent(ce, depth + 1));
+        };
+
+        (test.events || []).forEach((ev) => walkEvent(ev, 0));
+
+        if (rows.length === 0) {
+          return `<div class="timeline-box"><div style="color:var(--muted);">В этом тесте нет асинхронных событий (event)</div></div>`;
+        }
+
+        return `
+        <div class="timeline-box">
+          ${rows
+            .map((row) => {
+              const leftPct = Math.min(
+                95,
+                Math.round((row.start / totalDur) * 100)
+              );
+              const widthPct = Math.min(
+                100 - leftPct,
+                Math.max(2, Math.round((row.dur / totalDur) * 100))
+              );
+              return `
+              <div class="tl-row">
+                <div style="display:flex;justify-content:space-between;font-size:13px;">
+                  <b>${esc(row.label)}</b>
+                  <span style="font-family:var(--mono);color:var(--muted);">+${row.start}ms | длит: ${row.dur}ms</span>
+                </div>
+                ${row.details ? `<div style="font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:4px;">${esc(row.details)}</div>` : ''}
+                <div class="tl-bar-track">
+                  <div class="tl-bar-fill ${row.ok ? '' : 'failed'}" style="left:${leftPct}%;width:${widthPct}%;"></div>
+                </div>
+              </div>
+            `;
+            })
+            .join('')}
+        </div>
+      `;
+      }
+
+      function renderStage() {
+        const stage = document.getElementById('stage');
+        if (!currentTest) {
+          stage.innerHTML = `<div style="color:var(--muted);">Выберите тест слева</div>`;
+          return;
+        }
+
+        if (currentMode === 'values') {
+          stage.innerHTML = renderValuesMode(currentTest);
+        } else if (currentMode === 'timeline') {
+          stage.innerHTML = renderTimelineMode(currentTest);
+        } else {
+          stage.innerHTML = `<pre style="background:var(--panel);padding:16px;border-radius:8px;font-family:var(--mono);font-size:12px;overflow:auto;">${esc(JSON.stringify(currentTest, null, 2))}</pre>`;
+        }
+      }
+
+      document.getElementById('modeBar').addEventListener('click', (e) => {
+        const btn = e.target.closest('.mode-btn');
+        if (!btn) return;
+        document
+          .querySelectorAll('.mode-btn')
+          .forEach((b) => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        currentMode = btn.dataset.mode;
+        renderStage();
+      });
+
+      renderTopbar();
+      renderSidebar();
+      renderStage();
+    </script>
+  </body>
+</html>
