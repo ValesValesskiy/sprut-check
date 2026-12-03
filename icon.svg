@@ -31,14 +31,14 @@
 </g>
 <defs>
 <linearGradient id="paint0_linear_275_577" x1="-13.9033" y1="83.97" x2="96.0967" y2="83.97" gradientUnits="userSpaceOnUse">
-<stop stop-color="#1FC0B3"/>
-<stop offset="0.394231" stop-color="#72DF90"/>
-<stop offset="0.605769" stop-color="#1FC0B3"/>
-<stop offset="1" stop-color="#72DF90"/>
+<stop stop-color="#00B6A8"/>
+<stop offset="0.394231" stop-color="#16CC48"/>
+<stop offset="0.605769" stop-color="#00B6A8"/>
+<stop offset="1" stop-color="#16CC48"/>
 </linearGradient>
-<linearGradient id="paint1_linear_275_577" x1="25.2218" y1="41.487" x2="44.0571" y2="97.8175" gradientUnits="userSpaceOnUse">
-<stop stop-color="#1FC0B3"/>
-<stop offset="1" stop-color="#AF3838"/>
+<linearGradient id="paint1_linear_275_577" x1="30.1214" y1="38.3999" x2="42.6777" y2="96.6099" gradientUnits="userSpaceOnUse">
+<stop stop-color="#00B6A8"/>
+<stop offset="1" stop-color="#911212"/>
 </linearGradient>
 </defs>
 </svg>
