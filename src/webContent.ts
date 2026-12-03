@@ -22,13 +22,16 @@ function getDefaultViewerHtmlPath(): string {
   return path.resolve(currentDir, './testViewer.html');
 }
 
+let emptyVariantCount = 0;
+
 function resolveOutputPath(
   target: string | true,
   variant: string,
   ext: 'html' | 'json'
 ): string {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-  const autoName = `sprut-check-${stamp}-${variant}.${ext}`;
+  const suffix = variant ? variant : `empty-variant-${emptyVariantCount++}`;
+  const autoName = `sprut-check-${stamp}-${suffix}.${ext}`;
 
   if (target === true) {
     return path.resolve(process.cwd(), 'sprut-check-reports', autoName);
@@ -123,7 +126,7 @@ export function webContent(
 
     req.on('end', () => {
       setTimeout(() => {
-        if (resCount === finalHtml.length) {
+        if (resCount >= finalHtml.length) {
           server.closeAllConnections();
           server.close();
         }
