@@ -1,6 +1,6 @@
 {
   "name": "sprut-check",
-  "version": "0.1.0-beta.1",
+  "version": "0.2.0-beta.1",
   "description": "Лёгкий тест-раннер и визуальный профайлер для асинхронных цепочек событий, замеров времени и бенчмарков с интерактивным графом хронологии. Lightweight test runner and visual profiler for async event chains, timing constraints, and benchmarks with interactive timeline viewer.",
   "keywords": [
     "testing",
