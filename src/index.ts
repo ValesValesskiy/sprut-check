@@ -124,14 +124,24 @@ export interface ResolvedEvent extends Omit<
   chainEvents: ResolvedEvent[];
 }
 
-const tests: Array<() => TestRunInfo> = [];
-let testInfo: TestRunInfo[] = [];
+const RUNTIME_KEY = Symbol.for('sprut-check.runtime');
 
-let currentFileName = '';
-let globalTestIndex = 0;
+interface SprutRuntime {
+  tests: Array<() => TestRunInfo>;
+  testInfo: TestRunInfo[];
+  currentFileName: string;
+  globalTestIndex: number;
+}
+
+const runtime: SprutRuntime = ((globalThis as any)[RUNTIME_KEY] ??= {
+  tests: [],
+  testInfo: [],
+  currentFileName: '',
+  globalTestIndex: 0,
+});
 
 export function setCurrentTestFile(fileName: string): void {
-  currentFileName = fileName;
+  runtime.currentFileName = fileName;
 }
 
 function isEventEnded(e: EventRecord): boolean {
@@ -141,8 +151,8 @@ function isEventEnded(e: EventRecord): boolean {
 }
 
 export function test(testName: string, testing: (t: TestTools) => void): void {
-  const capturedFileName = currentFileName;
-  const capturedIndex = globalTestIndex++;
+  const capturedFileName = runtime.currentFileName;
+  const capturedIndex = runtime.globalTestIndex++;
 
   const results: ToolResultRecord[] = [];
   const testingValues: TestingValue[] = [];
@@ -186,7 +196,7 @@ export function test(testName: string, testing: (t: TestTools) => void): void {
     return info;
   };
 
-  tests.push(testAction);
+  runtime.tests.push(testAction);
 
   function value<T>(
     name: string,
@@ -445,16 +455,16 @@ export function test(testName: string, testing: (t: TestTools) => void): void {
 export function run(
   finishCallback?: (reports: TestReportItem[]) => void
 ): void {
-  testInfo = [];
-  const queue = tests.splice(0, tests.length);
-  queue.forEach((t) => testInfo.push(t()));
+  runtime.testInfo = [];
+  const queue = runtime.tests.splice(0, runtime.tests.length);
+  queue.forEach((t) => runtime.testInfo.push(t()));
   waitingTests(finishCallback);
 }
 
 function waitingTests(finishCallback?: (reports: any[]) => void): void {
   let finished = true;
 
-  for (const info of testInfo) {
+  for (const info of runtime.testInfo) {
     const ended = info.testEnded();
     finished = finished && ended;
 
@@ -476,8 +486,8 @@ function waitingTests(finishCallback?: (reports: any[]) => void): void {
 export function runSync(
   finishCallback?: (reports: TestReportItem[]) => void
 ): void {
-  testInfo = [];
-  const queue = tests.splice(0, tests.length);
+  runtime.testInfo = [];
+  const queue = runtime.tests.splice(0, runtime.tests.length);
 
   const runNext = () => {
     const nextAction = queue.shift();
@@ -488,7 +498,7 @@ export function runSync(
     }
 
     const currentInfo = nextAction();
-    testInfo.push(currentInfo);
+    runtime.testInfo.push(currentInfo);
 
     const waitCurrent = () => {
       if (currentInfo.testEnded()) {
@@ -561,7 +571,7 @@ function resolveEvent(
 }
 
 function resolveAndLogTests(): TestReportItem[] {
-  return testInfo.map((t): TestReportItem => {
+  return runtime.testInfo.map((t): TestReportItem => {
     const {
       testIndex,
       fileName,
@@ -636,3 +646,11 @@ function handleTestingValue(testingValue: TestingValue): ResolvedValue {
 export { webContent } from './webContent';
 export { runTestSuite, DEFAULT_WRAPPER_TEMPLATE } from './runner';
 export type { SuiteRunnerConfig, TestReportItem } from './runner';
+
+export { addTool } from './value';
+export {
+  isEquals,
+  isContainsEquals,
+  isCrossedEquals,
+  validateTypes,
+} from './utils';

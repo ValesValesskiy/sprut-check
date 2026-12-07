@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import { createRequire } from 'module';
 import * as path from 'path';
 
-import { test, run, setCurrentTestFile, runSync } from './index';
+import * as sprutCheck from './index';
 import { webContent, ViewerOptions } from './webContent';
 
 export interface TestReportItem {
@@ -39,7 +39,7 @@ export interface SuiteRunnerConfig extends ViewerOptions {
  * но при этом не ломали файлы, где `test` импортирован явно.
  */
 export const DEFAULT_WRAPPER_TEMPLATE = `
-const test = __sprutEnv.test;
+var { test, run, runSync, addTool, isEquals, isContainsEquals, isCrossedEquals, validateTypes } = __sprutEnv;
 '@content'
 `;
 
@@ -83,6 +83,7 @@ export async function runTestSuite(
     openBrowser = true,
     onComplete,
   } = config;
+  const { test, run, setCurrentTestFile, runSync } = sprutCheck;
 
   const rootDir = path.resolve(process.cwd(), rawRootDir);
 
@@ -97,8 +98,6 @@ export async function runTestSuite(
     );
     return [];
   }
-
-  const sprutEnv = { test };
 
   for (const filePath of targetFiles) {
     const fileName =
@@ -130,7 +129,7 @@ export async function runTestSuite(
     );
 
     executor(
-      sprutEnv,
+      sprutCheck,
       fileName,
       fileRequire,
       mod,

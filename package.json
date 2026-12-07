@@ -32,13 +32,17 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/node.esm.js",
       "require": "./dist/node.cjs"
+    },
+    "./globals": {
+      "types": "./globals.d.ts"
     }
   },
   "types": "./dist/index.d.ts",
   "main": "./dist/node.cjs",
   "files": [
     "dist",
-    "readme.md"
+    "readme.md",
+    "globals.d.ts"
   ],
   "devDependencies": {
     "@trivago/prettier-plugin-sort-imports": "^6.0.2",

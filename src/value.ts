@@ -1,9 +1,9 @@
 import { Operations } from './symbols';
 
-export const ToolResults = Symbol('toolResults');
-export const TestValue = Symbol('testValue');
-export const TestValueName = Symbol('testValueName');
-export const TestValueToJSON = Symbol('testValueToJSON');
+export const ToolResults = Symbol.for('sprut-check.toolResults');
+export const TestValue = Symbol('.sprut-check.fortestValue');
+export const TestValueName = Symbol.for('sprut-check.testValueName');
+export const TestValueToJSON = Symbol.for('sprut-check.testValueToJSON');
 
 export interface ToolExecutionContext<T = any> {
   value: T;
@@ -32,8 +32,10 @@ type ToolDescriptionFn = (
   description?: string
 ) => { shortDescription?: string; fullDescription?: string } | undefined;
 
+const TOOLS_DICT_KEY = Symbol.for('sprut-check.tools-dict');
+
 const toolResultDescriptionDict: Record<string, ToolDescriptionFn | undefined> =
-  {};
+  ((globalThis as any)[TOOLS_DICT_KEY] ??= {});
 
 // Интерфейс расширяется через declaration merging в tools.ts (или пользователем для кастомных тулзов)
 export interface TestingValue<T = any> {
