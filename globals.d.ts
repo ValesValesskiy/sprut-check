@@ -1,4 +1,4 @@
-import type * as SprutCheck from '.dist/index';
+import type * as SprutCheck from '.';
 
 declare global {
   const test: typeof SprutCheck.test;
